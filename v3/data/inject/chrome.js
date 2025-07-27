@@ -1,17 +1,34 @@
+/* global URLPattern */
 'use strict';
 
+let port;
+try {
+  port = document.getElementById('hjT-iyy');
+  port.remove();
+}
+catch (e) {
+  port = document.createElement('span');
+  port.id = 'hjT-iyy';
+  document.documentElement.append(port);
+}
+port.addEventListener('user-script', ({detail}) => chrome.runtime.sendMessage({
+  cmd: 'open-in',
+  ...detail
+}));
+
 const config = {
-  button: 0,
-  altKey: true,
-  ctrlKey: false,
-  shiftKey: true,
-  metaKey: false,
-  enabled: false,
-  hosts: [],
-  urls: [],
-  keywords: [],
-  reverse: false,
-  topRedict: false
+  'button': 0,
+  'altKey': true,
+  'ctrlKey': false,
+  'shiftKey': true,
+  'metaKey': false,
+  'enabled': false,
+  'hosts': [],
+  'urls': [],
+  'keywords': [],
+  'reverse': false,
+  'topRedict': false,
+  'user-script': ''
 };
 
 const validate = (a, callback, isTop = false) => {
@@ -26,15 +43,29 @@ const validate = (a, callback, isTop = false) => {
   // URL matching
   if (config.urls.length) {
     const href = a.href;
+
     try {
       for (const h of config.urls) {
-        const m = new window.URLPattern(h);
+        let m;
+        try {
+          m = new URLPattern(h);
+        }
+        catch (e) {
+          try {
+            m = new URLPattern({hostname: h});
+          }
+          catch (e) {
+            m = new URLPattern({pathname: h});
+          }
+        }
+
         if (m.test(href)) {
-          return config.reverse ? '' : callback(href);
+          return config.reverse ? '' : callback(a.href);
         }
       }
     }
     catch (e) {
+      console.warn('Cannot use URLPattern', e);
       if (href && config.urls.some(h => href.startsWith(h))) {
         return config.reverse ? '' : callback(a.href);
       }
@@ -85,10 +116,19 @@ chrome.storage.local.get(config, prefs => {
       }, true);
     }
   });
+  // user action
+  port.dataset.script = prefs['user-script'];
+  port.dispatchEvent(new Event('register'));
 });
 
 chrome.storage.onChanged.addListener(e => Object.keys(e).forEach(n => {
   config[n] = e[n].newValue;
+
+  // user action
+  if (n === 'user-script') {
+    port.dataset.script = config['user-script'];
+    port.dispatchEvent(new Event('register'));
+  }
 }));
 
 document.addEventListener('click', e => {

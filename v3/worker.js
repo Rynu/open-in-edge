@@ -10,6 +10,7 @@ app.locale = {
   current: 'Open Link in Microsoft Edge',
   all: 'Open all Tabs in Microsoft Edge',
   call: 'Open all Tabs in Microsoft Edge (Current window)',
+  options: 'Options',
   extract: 'Extract and Open Text Links in Microsoft Edge',
   example: 'example D:\\Microsoft\\edge.exe'
 };
@@ -29,30 +30,34 @@ app.runtime = {
 };
 
 const os = {
-  mac: navigator.userAgent.indexOf('Mac') !== -1,
-  linux: navigator.userAgent.indexOf('Linux') !== -1
+  mac: navigator.userAgent.includes('Mac'),
+  linux: navigator.userAgent.includes('Linux')
 };
 
-async function error(response) {
+async function notify(title, text = 'E') {
   const [tab] = await chrome.tabs.query({
     currentWindow: true,
     active: true
   });
   chrome.action.setBadgeText({
     tabId: tab.id,
-    text: 'E'
+    text
   });
   chrome.action.setTitle({
     tabId: tab.id,
-    title: `Cannot transfer link to the Edge Browser.
-Please make sure the native client is installed and the Edge is accesssible.
+    title
+  });
+}
+
+function error(response) {
+  notify(`Cannot transfer link to the Edge Browser.
+Please make sure the native client is installed and the Edge is accessible.
 
 
 Details:
   -> Exit Code: ${response.code}
   -> Output: ${response.stdout || 'empty'}
-  -> Error: ${response.stderr || 'empty'}`
-  });
+  -> Error: ${response.stderr || 'empty'}`);
 }
 
 function response(res, success = () => {}) {
@@ -62,7 +67,7 @@ function response(res, success = () => {}) {
   }
   else if (!res) {
     chrome.tabs.query({
-      url: chrome.runtime.getURL('data/edge-helper/index.html')
+      url: chrome.runtime.getURL('/data/edge-helper/index.html')
     }, tabs => {
       if (tabs && tabs.length) {
         chrome.tabs.update(tabs[0].id, {
@@ -75,7 +80,7 @@ function response(res, success = () => {}) {
       }
       else {
         chrome.tabs.create({
-          url: 'data/edge-helper/index.html'
+          url: '/data/edge-helper/index.html'
         });
       }
     });
@@ -95,7 +100,11 @@ function exec(command, args, callback, properties = {}) {
     }, res => (callback || response)(res));
   }
   else {
-    alert(`Please set the Edge browser's executable path on the options page`);
+    const msg = `Please set the Edge browser's executable path on the options page`;
+    if (typeof alert !== 'undefined') {
+      alert(msg);
+    }
+    notify(msg);
     chrome.runtime.openOptionsPage();
   }
 }
@@ -185,6 +194,9 @@ chrome.action.onClicked.addListener(() => chrome.tabs.query({
 chrome.runtime.onMessage.addListener((request, sender) => {
   if (request.cmd === 'open-in') {
     open([request.url], [sender.tab.id]);
+    if (request.close) {
+      chrome.tabs.remove(sender.tab.id);
+    }
   }
 });
 
@@ -192,12 +204,17 @@ chrome.runtime.onMessage.addListener((request, sender) => {
 {
   const add = chrome.contextMenus.create;
   const once = () => {
+    if (once.done) {
+      return;
+    }
+    once.done = true;
+
     add({
       title: app.locale.extract,
       id: 'extract-open',
       contexts: ['selection'],
       documentUrlPatterns: ['*://*/*']
-    });
+    }, () => chrome.runtime.lastError);
     add({
       title: app.locale.current,
       id: 'open-current',
@@ -208,19 +225,29 @@ chrome.runtime.onMessage.addListener((request, sender) => {
       title: app.locale.all,
       id: 'open-all',
       contexts: ['action']
-    });
+    }, () => chrome.runtime.lastError);
     add({
       title: app.locale.call,
       id: 'open-call',
       contexts: ['action']
-    });
+    }, () => chrome.runtime.lastError);
+    if (/Firefox/.test(navigator.userAgent)) {
+      add({
+        title: app.locale.options,
+        id: 'open-options',
+        contexts: ['action']
+      }, () => chrome.runtime.lastError);
+    }
   };
   chrome.runtime.onStartup.addListener(once);
   chrome.runtime.onInstalled.addListener(once);
 }
 
 chrome.contextMenus.onClicked.addListener(info => {
-  if (info.menuItemId === 'extract-open') {
+  if (info.menuItemId === 'open-options') {
+    chrome.runtime.openOptionsPage();
+  }
+  else if (info.menuItemId === 'extract-open') {
     const urls = [];
     const re = /\b(https?|ftp|file):\/\/[-A-Z0-9+&@#/%?=~_|!:,.;]*[-A-Z0-9+&@#/%=~_|]/ig;
     info.selectionText.replace(re, a => urls.push(a));
@@ -253,9 +280,15 @@ chrome.contextMenus.onClicked.addListener(info => {
 
 /* badge */
 {
-  const once = () => chrome.action.setBadgeBackgroundColor({
-    color: '#e30400'
-  });
+  const once = () => {
+    if (once.done) {
+      return;
+    }
+    once.done = true;
+    chrome.action.setBadgeBackgroundColor({
+      color: '#e30400'
+    });
+  };
   chrome.runtime.onInstalled.addListener(once);
   chrome.runtime.onStartup.addListener(once);
 }
@@ -264,8 +297,7 @@ chrome.contextMenus.onClicked.addListener(info => {
 {
   const {management, runtime: {onInstalled, setUninstallURL, getManifest}, storage, tabs} = chrome;
   if (navigator.webdriver !== true) {
-    const page = getManifest().homepage_url;
-    const {name, version} = getManifest();
+    const {homepage_url: page, name, version} = getManifest();
     onInstalled.addListener(({reason, previousVersion}) => {
       management.getSelf(({installType}) => installType === 'normal' && storage.local.get({
         'faqs': true,
@@ -274,8 +306,8 @@ chrome.contextMenus.onClicked.addListener(info => {
         if (reason === 'install' || (prefs.faqs && reason === 'update')) {
           const doUpdate = (Date.now() - prefs['last-update']) / 1000 / 60 / 60 / 24 > 45;
           if (doUpdate && previousVersion !== version) {
-            tabs.query({active: true, currentWindow: true}, tbs => tabs.create({
-              url: page + '?version=' + version + (previousVersion ? '&p=' + previousVersion : '') + '&type=' + reason,
+            tabs.query({active: true, lastFocusedWindow: true}, tbs => tabs.create({
+              url: page + '&version=' + version + (previousVersion ? '&p=' + previousVersion : '') + '&type=' + reason,
               active: reason === 'install',
               ...(tbs && tbs.length && {index: tbs[0].index + 1})
             }));
@@ -284,6 +316,6 @@ chrome.contextMenus.onClicked.addListener(info => {
         }
       }));
     });
-    setUninstallURL(page + '?rd=feedback&name=' + encodeURIComponent(name) + '&version=' + version);
+    setUninstallURL(page + '&rd=feedback&name=' + encodeURIComponent(name) + '&version=' + version);
   }
 }

@@ -20,7 +20,7 @@
       <td colspan="2" style="text-align: left; white-space: normal;">Comma-separated list of URLs to open with the Edge browser when the link is opened with left-click. To match complex URLs use wildcards or regular expressions in your pattern. See the <a target="_blank" data-href="faq26">"URL Pattern"</a> section of the FAQs page for more info<sup>1</sup></td>
     </tr>
     <tr>
-      <td colspan="2"><textarea id="urls" style="width: 100%" rows="3" placeholder="e.g.: https://www.google.com/, https://bing.com/"></textarea></td>
+      <td colspan="2"><textarea id="urls" style="width: 100%" rows="3" placeholder="e.g.: https://www.google.com/, *://bing.com/, *"></textarea></td>
     </tr>
   </table>
   <div class="grid">
@@ -29,7 +29,7 @@
     <label for="topRedict">Consider even top-level navigation<sup>6</sup></label>
     <input type="checkbox" id="topRedict">
   </div>
-  <h2><a target="_blank" data-href="faq7">Open With Keyboard-Mouse-Click Combinations</a></h2>
+  <h2><a target="_blank" data-href="faq7">Open with Keyboard-Mouse-Click Combinations</a></h2>
   <table class="tbl">
     <tr>
       <td><label for="enabled">Enabled</label></td>
@@ -50,6 +50,8 @@
       </td>
     </tr>
   </table>
+  <h2><a target="_blank" data-href="faq28">Open with Custom Mouse Event</a></h2>
+  <textarea id="user-script" style="width: 100%" rows="5" placeholder="For custom handling of click event use this section. Read the FAQs page for more info."></textarea>
   <h2>Misc</h2>
   <div class="grid">
     <label for="multiple">Open multiple links at once<sup>3</sup></label>

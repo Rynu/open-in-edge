@@ -1,4 +1,4 @@
-/* globals Behave */
+/* global Behave */
 'use strict';
 
 // links
@@ -59,21 +59,26 @@ app.runtime = {
 function restore() {
   // Use default value color = 'red' and likesColor = true.
   chrome.storage.local.get({
-    path: '',
-    enabled: false,
-    altKey: true,
-    shiftKey: true,
-    ctrlKey: false,
-    metaKey: false,
-    button: 0,
-    faqs: true,
-    closeme: false,
-    multiple: app.multiple,
-    hosts: [],
-    urls: [],
-    reverse: false,
-    topRedict: false
-  }, ({path, enabled, altKey, shiftKey, ctrlKey, metaKey, button, faqs, closeme, multiple, hosts, urls, reverse, topRedict}) => {
+    'path': '',
+    'enabled': false,
+    'altKey': true,
+    'shiftKey': true,
+    'ctrlKey': false,
+    'metaKey': false,
+    'button': 0,
+    'faqs': true,
+    'closeme': false,
+    'multiple': app.multiple,
+    'hosts': [],
+    'urls': [],
+    'reverse': false,
+    'topRedict': false,
+    'user-script': ''
+  }, prefs => {
+    const {
+      path, enabled, altKey, shiftKey, ctrlKey, metaKey, button, faqs, closeme,
+      multiple, hosts, urls, reverse, topRedict
+    } = prefs;
     document.getElementById('path').value = path;
     document.getElementById('enabled').checked = enabled;
     document.getElementById('altKey').checked = altKey;
@@ -88,6 +93,7 @@ function restore() {
     document.getElementById('urls').value = urls.join(', ');
     document.getElementById('reverse').checked = reverse;
     document.getElementById('topRedict').checked = topRedict;
+    document.getElementById('user-script').value = prefs['user-script'];
   });
 }
 document.addEventListener('DOMContentLoaded', restore);
@@ -104,26 +110,26 @@ function save() {
   const topRedict = document.getElementById('topRedict').checked;
 
   const urls = document.getElementById('urls').value.split(/\s*,\s*/)
-    .filter(s => s.startsWith('http') || s.startsWith('file'))
     .filter((h, i, l) => h && l.indexOf(h) === i);
   const hosts = document.getElementById('hosts').value.split(/\s*,\s*/)
     .map(s => s.replace('http://', '').replace('https://', '').split('/')[0].trim())
     .filter((h, i, l) => h && l.indexOf(h) === i);
   chrome.storage.local.set({
-    path: document.getElementById('path').value,
     enabled,
-    altKey: document.getElementById('altKey').checked,
-    shiftKey: document.getElementById('shiftKey').checked,
-    ctrlKey: document.getElementById('ctrlKey').checked,
-    metaKey: document.getElementById('metaKey').checked,
     button,
-    faqs: document.getElementById('faqs').checked,
     closeme,
     multiple,
     hosts,
     urls,
     reverse,
-    topRedict
+    topRedict,
+    'path': document.getElementById('path').value,
+    'altKey': document.getElementById('altKey').checked,
+    'shiftKey': document.getElementById('shiftKey').checked,
+    'ctrlKey': document.getElementById('ctrlKey').checked,
+    'metaKey': document.getElementById('metaKey').checked,
+    'faqs': document.getElementById('faqs').checked,
+    'user-script': document.getElementById('user-script').value
   }, () => {
     restore();
     toast.textContent = 'Options saved.';

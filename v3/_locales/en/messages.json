@@ -1,5 +1,5 @@
 {
   "description": {
-    "message": "Send current page's link or all tabs to Microsoft Edge browser or define optional left-click opening rules."
+    "message": "Send the current page's link or all open tabs to the Microsoft Edge browser, or set optional rules for opening with a left-click."
   }
 }
