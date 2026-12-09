@@ -16,7 +16,7 @@
   ],
   "background": {
     "service_worker": "worker.js",
-    "scripts": ["worker.js"]
+    "scripts": ["security.js", "worker.js"]
   },
   "storage": {
     "managed_schema": "edge-schema.json"

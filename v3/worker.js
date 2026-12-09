@@ -1,5 +1,9 @@
 'use strict';
 
+if (typeof importScripts !== 'undefined') {
+  importScripts('security.js');
+}
+
 const app = {
   id: 'com.add0n.node',
   multiple: false
@@ -126,7 +130,13 @@ function find(cb) {
   });
 }
 
-const open = (urls, closeIDs = []) => {
+const open = (urls, closeIDs = [], {allowFile = false, retried = false} = {}) => {
+  urls = urls.map(url => sanitizeURL(url, {allowFile})).filter(url => url);
+  if (urls.length === 0) {
+    notify('No valid URL to transfer. Only http:, https:, ftp:' +
+      (allowFile ? ', file:' : '') + ' URLs are supported');
+    return;
+  }
   chrome.storage.local.get({
     path: null,
     closeme: false
@@ -140,7 +150,7 @@ const open = (urls, closeIDs = []) => {
       const path = prefs.path || app.runtime.linux.name;
       exec(path, urls, r => response(r, close));
     }
-    if (os.mac) {
+    else if (os.mac) {
       if (prefs.path) {
         const length = app.runtime.mac.args.length;
         app.runtime.mac.args[length - 1] = prefs.path;
@@ -153,7 +163,7 @@ const open = (urls, closeIDs = []) => {
         const args = [...(app.runtime.windows.args2 || []), ...urls];
         exec(prefs.path, args, r => response(r, close));
       }
-      else {
+      else if (urls.every(cmdSafe)) {
         // Firefox is not detaching the process on Windows
         const args = [...app.runtime.windows.args];
         args[1] = args[1].replace('start', navigator.userAgent.indexOf('Firefox') !== -1 ? 'start /WAIT' : 'start');
@@ -161,40 +171,46 @@ const open = (urls, closeIDs = []) => {
 
         const name = app.runtime.windows.name;
         exec(name, args, res => {
-          if (res && res.code !== 0) { // fallback to the old method
-            find(() => open(urls, closeIDs));
+          if (res && res.code !== 0 && !retried) { // fallback to the old method
+            find(() => open(urls, closeIDs, {allowFile, retried: true}));
           }
           else {
             response(res, close);
           }
         }, {windowsVerbatimArguments: true});
       }
+      else {
+        // %VAR% expansion in cmd.exe happens before quotes are processed;
+        // these URLs must not pass through a cmd.exe command line. Locate
+        // the browser executable and spawn it directly instead.
+        find(() => open(urls, closeIDs, {allowFile, retried: true}));
+      }
     }
   });
 };
 
-const delayOpen = tabs => chrome.storage.local.get({
+const delayOpen = (tabs, opts = {}) => chrome.storage.local.get({
   multiple: false
 }, prefs => {
   if (prefs.multiple) {
-    return open(tabs.map(t => t.url), tabs.map(t => t.id));
+    return open(tabs.map(t => t.url), tabs.map(t => t.id), opts);
   }
   const tab = tabs.shift();
   if (tab) {
-    open([tab.url], [tab.id]);
-    setTimeout(delayOpen, 300, tabs);
+    open([tab.url], [tab.id], opts);
+    setTimeout(delayOpen, 300, tabs, opts);
   }
 });
 
 chrome.action.onClicked.addListener(() => chrome.tabs.query({
   active: true,
   currentWindow: true
-}, tabs => open(tabs.map(t => t.url), tabs.map(t => t.id))));
+}, tabs => open(tabs.map(t => t.url), tabs.map(t => t.id), {allowFile: true})));
 
 chrome.runtime.onMessage.addListener((request, sender) => {
-  if (request.cmd === 'open-in') {
+  if ((request || {}).cmd === 'open-in' && sender.tab && typeof request.url === 'string') {
     open([request.url], [sender.tab.id]);
-    if (request.close) {
+    if (request.close === true) {
       chrome.tabs.remove(sender.tab.id);
     }
   }
@@ -252,11 +268,11 @@ chrome.contextMenus.onClicked.addListener(info => {
     const re = /\b(https?|ftp|file):\/\/[-A-Z0-9+&@#/%?=~_|!:,.;]*[-A-Z0-9+&@#/%=~_|]/ig;
     info.selectionText.replace(re, a => urls.push(a));
     if (urls.length) {
-      delayOpen(urls.map(url => ({url})));
+      delayOpen(urls.map(url => ({url})), {allowFile: true});
     }
   }
   else if (info.menuItemId === 'open-current') {
-    open([info.linkUrl || info.pageUrl], []);
+    open([info.linkUrl || info.pageUrl], [], {allowFile: true});
   }
   else if (info.menuItemId === 'open-call' || info.menuItemId === 'open-all') {
     chrome.permissions.request({
@@ -269,7 +285,7 @@ chrome.contextMenus.onClicked.addListener(info => {
         if (info.menuItemId === 'open-call') {
           options.currentWindow = true;
         }
-        chrome.tabs.query(options, delayOpen);
+        chrome.tabs.query(options, tabs => delayOpen(tabs, {allowFile: true}));
       }
     });
   }

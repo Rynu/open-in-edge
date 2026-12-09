@@ -1,7 +1,7 @@
 'use strict';
 
-const args = new URLSearchParams(location.search);
-const id = args.get('id') || 'com.add0n.node';
+// the native host id is fixed; query parameters must not be able to alter it
+const id = 'com.add0n.node';
 
 document.title = 'One Extra Step :: ' + chrome.runtime.getManifest().name;
 
