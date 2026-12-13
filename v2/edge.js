@@ -11,7 +11,7 @@ app.locale = {
   all: 'Open all Tabs in Microsoft Edge',
   call: 'Open all Tabs in Microsoft Edge (Current window)',
   extract: 'Extract and Open Text Links in Microsoft Edge',
-  example: 'example D:\\Microsoft\\edge.exe'
+  example: 'example C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 };
 
 app.runtime = {
@@ -19,7 +19,13 @@ app.runtime = {
     name: 'microsoft-edge'
   },
   windows: {
-    prgfiles: '%ProgramFiles%\\Microsoft\\edge.exe',
+    // ordered by the default install location of the Stable channel on
+    // 64-bit Windows; %LOCALAPPDATA% covers per-user installations
+    prgfiles: [
+      '%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe',
+      '%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe',
+      '%LOCALAPPDATA%\\Microsoft\\Edge\\Application\\msedge.exe'
+    ],
     name: 'cmd',
     args: ['/s/c', 'start', 'microsoft-edge:"%url;"']
   },
@@ -93,12 +99,27 @@ function find(cb) {
   chrome.runtime.sendNativeMessage(app.id, {
     cmd: 'env'
   }, res => {
-    if (res && res.env && res.env.ProgramFiles) {
-      const path = app.runtime.windows.prgfiles
-        .replace('%LOCALAPPDATA%', res.env.LOCALAPPDATA)
-        .replace('%ProgramFiles(x86)%', res.env['ProgramFiles(x86)'])
-        .replace('%ProgramFiles%', res.env.ProgramFiles);
-      chrome.storage.local.set({path}, cb);
+    if (res && res.env && (res.env.ProgramFiles || res.env['ProgramFiles(x86)'] || res.env.LOCALAPPDATA)) {
+      const paths = app.runtime.windows.prgfiles.map(p => p
+        .replace('%LOCALAPPDATA%', res.env.LOCALAPPDATA || '')
+        .replace('%ProgramFiles(x86)%', res.env['ProgramFiles(x86)'] || '')
+        .replace('%ProgramFiles%', res.env.ProgramFiles || ''));
+      // one cmd.exe call verifies all candidates and echoes back the index
+      // of the first existing path; spawning a missing executable directly
+      // terminates the native host with an unhandled ENOENT, so the probe
+      // goes through cmd's "if exist" instead. Only a verified path gets
+      // persisted so that a wrong guess cannot poison the stored path.
+      const script = paths.map((p, n) => `if exist "${p}" (echo ${n})`).join(' else ');
+      exec('cmd', ['/s/c', script], r => {
+        const index = parseInt(r && r.stdout, 10);
+        if (paths[index]) {
+          chrome.storage.local.set({path: paths[index]}, cb);
+        }
+        else {
+          alert(`Cannot find the Edge browser executable. Please set the path on the options page`);
+          chrome.runtime.openOptionsPage();
+        }
+      }, {windowsVerbatimArguments: true});
     }
     else {
       response(res);
@@ -106,7 +127,7 @@ function find(cb) {
   });
 }
 
-const open = (urls, closeIDs = []) => {
+const open = (urls, closeIDs = [], {retried = false} = {}) => {
   chrome.storage.local.get({
     path: null,
     closeme: false
@@ -131,7 +152,18 @@ const open = (urls, closeIDs = []) => {
     else {
       if (prefs.path) {
         const args = [...(app.runtime.windows.args2 || []), ...urls];
-        exec(prefs.path, args, r => response(r, close));
+        exec(prefs.path, args, r => {
+          // no response at all means the native host died while spawning the
+          // executable (e.g. a stored path that no longer exists, like the
+          // old built-in default); relocate the browser once instead of
+          // reporting a failure
+          if (!r && !retried) {
+            find(() => open(urls, closeIDs, {retried: true}));
+          }
+          else {
+            response(r, close);
+          }
+        });
       }
       else {
         const args = app.runtime.windows.args
@@ -140,8 +172,8 @@ const open = (urls, closeIDs = []) => {
           .map(s => s.replace('start', /Firefox/.test(navigator.userAgent) ? 'start /WAIT' : 'start'));
         const name = app.runtime.windows.name;
         exec(name, args, res => {
-          if (res && res.code !== 0) { // fallback to the old method
-            find(() => open(urls, closeIDs));
+          if (res && res.code !== 0 && !retried) { // fallback to the old method
+            find(() => open(urls, closeIDs, {retried: true}));
           }
           else {
             response(res, close);

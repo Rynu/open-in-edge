@@ -21,7 +21,7 @@ app.locale = {
   current: 'Open Link in Microsoft Edge',
   all: 'Open all Tabs in Microsoft Edge',
   call: 'Open all Tabs in Microsoft Edge (Current window)',
-  example: 'example D:\\Microsoft\\edge.exe'
+  example: 'example C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 };
 
 app.runtime = {
@@ -29,7 +29,11 @@ app.runtime = {
     name: 'microsoft-edge'
   },
   windows: {
-    prgfiles: '%ProgramFiles%\\Microsoft\\edge.exe',
+    prgfiles: [
+      '%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe',
+      '%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe',
+      '%LOCALAPPDATA%\\Microsoft\\Edge\\Application\\msedge.exe'
+    ],
     name: 'cmd',
     args: ['/s/c', 'start', 'microsoft-edge:"%url;"']
   },
@@ -40,7 +44,7 @@ app.runtime = {
 document.getElementById('path').placeholder = app.locale.example;
 document.getElementById('l3').textContent = app.runtime.linux.name;
 document.getElementById('l4').textContent = app.runtime.mac.args[1];
-document.getElementById('l2').textContent = app.runtime.windows.prgfiles;
+document.getElementById('l2').textContent = app.runtime.windows.prgfiles.join(' or ');
 
 app.runtime = {
   mac: {
@@ -52,7 +56,11 @@ app.runtime = {
   windows: {
     name: 'cmd',
     args: ['/s/c', 'start', 'microsoft-edge:"%url;"'],
-    prgfiles: '%ProgramFiles%\\Microsoft\\edge.exe'
+    prgfiles: [
+      '%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe',
+      '%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe',
+      '%LOCALAPPDATA%\\Microsoft\\Edge\\Application\\msedge.exe'
+    ]
   }
 };
 
